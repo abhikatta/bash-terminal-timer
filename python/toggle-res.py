@@ -21,13 +21,21 @@ serial, monitors, logical, _ = proxy.call_sync(
     "GetCurrentState", None, Gio.DBusCallFlags.NONE, -1, None
 ).unpack()
 
+# Only consider monitors that are part of the active layout. Disabled outputs
+# (e.g. a closed laptop lid) expose no mode with is-current set.
+active_conns = {mon[0] for _lx, _ly, _scale, _transform, _primary, mons, _p in logical for mon in mons}
+
 modes_by_conn, current = {}, {}
 for spec, modes, _p in monitors:
     conn = spec[0]
+    if conn not in active_conns:
+        continue
     modes_by_conn[conn] = modes
-    current[conn] = next(m for m in modes if m[6].get("is-current"))
+    cur = next((m for m in modes if m[6].get("is-current")), None)
+    if cur is not None:
+        current[conn] = cur
 
-externals = [c for c in modes_by_conn if not c.startswith("eDP")]
+externals = [c for c in current if not c.startswith("eDP")]
 if not externals:
     sys.exit("No external monitor detected.")
 ext = externals[0]
